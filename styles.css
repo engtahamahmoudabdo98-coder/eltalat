@@ -546,3 +546,18 @@ a { color: inherit; text-decoration: none; }
 .slot-h { margin-top: 14px; margin-bottom: 6px; font-size: 12px; font-weight: 800; color: var(--muted); }
 .slot-x.alt { background: rgba(255,255,255,.07); color: var(--muted); }
 .slot-x:disabled { opacity: .35; }
+
+/* ---------- league ---------- */
+.chips-row { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 12px; scrollbar-width: none; }
+.chips-row::-webkit-scrollbar { display: none; }
+.chip { flex: 0 0 auto; padding: 8px 12px; border-radius: 999px; background: #0B1420; border: 1px solid var(--line); color: var(--muted); font-size: 12px; font-weight: 700; white-space: nowrap; }
+.chip.on { background: rgba(55, 224, 139, .14); border-color: rgba(55, 224, 139, .4); color: #9CF3C6; }
+.fx { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 4px; border-bottom: 1px solid rgba(255,255,255,.05); text-align: right; }
+.fx:last-child { border-bottom: 0; }
+.fx-time { width: 58px; flex: 0 0 auto; font-size: 11.5px; color: var(--dim); direction: rtl; }
+.fx-n { width: 18px; flex: 0 0 auto; font-size: 10.5px; color: var(--dim); font-weight: 800; }
+.fx-t { flex: 1 1 0; min-width: 0; font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-t.left { text-align: left; color: var(--muted); }
+.fx-s { flex: 0 0 auto; font-size: 12px; font-weight: 900; padding: 3px 9px; border-radius: 8px; background: #0B1420; border: 1px solid var(--line); direction: ltr; }
+.fx.pending { opacity: .62; }
+.fx.pending .fx-s { color: var(--dim); }

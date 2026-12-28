@@ -94,45 +94,190 @@ function playerById(id) { return S.players.find((p) => p.id === id); }
 function posOf(p) { return p && p.pos ? p.pos : ''; }
 function posLabel(p) { return p && p.pos ? POSITIONS[p.pos] : 'غير محدد'; }
 
+/* ============ هيكل الليلة: 8 ماتشات + نهائي ============ */
+
+const FIXED = { 1: ['real', 'karitha'], 2: ['shalal', 'kaab'] };
+const BRACKET = {
+  3: [[1, 'W'], [2, 'W']],
+  4: [[1, 'L'], [2, 'L']],
+  5: [[4, 'W'], [3, 'L']],
+  6: [[4, 'L'], [3, 'W']],
+  7: [[5, 'W'], [6, 'W']],
+  8: [[5, 'L'], [6, 'L']]
+};
+const SLOT_LABEL = {
+  3: ['الفايز في الماتش ١', 'الفايز في الماتش ٢'],
+  4: ['الخاسر في الماتش ١', 'الخاسر في الماتش ٢'],
+  5: ['الفايز في الماتش ٤', 'الخاسر في الماتش ٣'],
+  6: ['الخاسر في الماتش ٤', 'الفايز في الماتش ٣'],
+  7: ['الفايز في الماتش ٥', 'الفايز في الماتش ٦'],
+  8: ['الخاسر في الماتش ٥', 'الخاسر في الماتش ٦']
+};
+
+function isoOf(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function addDays(iso, n) {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return isoOf(d);
+}
+function makeFixtures(nightId) {
+  const out = [];
+  for (let i = 1; i <= 8; i++) out.push({ id: nightId + '-f' + i, slot: i, done: false, p: {}, winner: '' });
+  return out;
+}
+function buildSeasonNights(lg) {
+  const out = [];
+  const weeks = Number(lg.weeks) || 4;
+  for (let i = 0; i < weeks; i++) {
+    const date = addDays(lg.firstDate, 7 * i);
+    out.push({ id: 'n' + i, date: date, label: 'تلات ' + (i + 1), matches: makeFixtures('n' + i) });
+  }
+  if (lg.finalDate) out.push({ id: 'nf', date: lg.finalDate, label: 'النهائي', matches: makeFixtures('nf') });
+  return out;
+}
+
+function slotResult(md, slot) {
+  const m = (md.matches || []).find((x) => Number(x.slot) === Number(slot));
+  if (!m || !m.done || !m.home || !m.away) return null;
+  const hg = teamGoals(m, m.home), ag = teamGoals(m, m.away);
+  if (hg === ag) {
+    if (!m.winner) return null;
+    return m.winner === 'home' ? m.home : m.away;
+  }
+  return hg > ag ? m.home : m.away;
+}
+
+function resolveTeams(md, m) {
+  if (!m.slot) return { home: m.home || '', away: m.away || '' };
+  const slot = Number(m.slot);
+  if (FIXED[slot]) return { home: FIXED[slot][0], away: FIXED[slot][1] };
+  const br = BRACKET[slot];
+  if (!br) return { home: m.home || '', away: m.away || '' };
+  const pick = (fromSlot, kind) => {
+    const fm = (md.matches || []).find((x) => Number(x.slot) === Number(fromSlot));
+    if (!fm) return '';
+    const winner = slotResult(md, fromSlot);
+    if (!winner) return '';
+    if (kind === 'W') return winner;
+    const other = winner === fm.home ? fm.away : fm.home;
+    return other || '';
+  };
+  return { home: pick(br[0][0], br[0][1]), away: pick(br[1][0], br[1][1]) };
+}
+
+function hydrateAll(state, md) {
+  (md.matches || []).forEach((m) => {
+    const slot = Number(m.slot);
+    if (!slot) return;
+    if (FIXED[slot]) { m.home = FIXED[slot][0]; m.away = FIXED[slot][1]; return; }
+    const br = BRACKET[slot];
+    if (!br) return;
+    const pick = (fromSlot, kind) => {
+      const fm = (md.matches || []).find((x) => Number(x.slot) === Number(fromSlot));
+      if (!fm || !fm.done || !fm.home || !fm.away) return '';
+      const hg = (fm.p && Object.keys(fm.p).length) ? Object.keys(fm.p).reduce((t, id) => {
+        const pl = state.players.find((x) => x.id === id);
+        return (pl && pl.team === fm.home) ? t + (fm.p[id].g || 0) : t;
+      }, 0) : 0;
+      const ag = (fm.p && Object.keys(fm.p).length) ? Object.keys(fm.p).reduce((t, id) => {
+        const pl = state.players.find((x) => x.id === id);
+        return (pl && pl.team === fm.away) ? t + (fm.p[id].g || 0) : t;
+      }, 0) : 0;
+      let win = '';
+      if (hg === ag) win = fm.winner === 'home' ? fm.home : (fm.winner === 'away' ? fm.away : '');
+      else win = hg > ag ? fm.home : fm.away;
+      if (!win) return '';
+      return kind === 'W' ? win : (win === fm.home ? fm.away : fm.home);
+    };
+    m.home = pick(br[0][0], br[0][1]);
+    m.away = pick(br[1][0], br[1][1]);
+  });
+}
+
+function hydrate() {
+  (S.matchdays || []).forEach((md) => {
+    (md.matches || []).forEach((m) => {
+      const t = resolveTeams(md, m);
+      m.home = t.home;
+      m.away = t.away;
+    });
+  });
+}
+
+function fixtureTime(lg, slot) {
+  const parts = String(lg.startTime || '19:00').split(':');
+  const start = (Number(parts[0]) || 19) * 60 + (Number(parts[1]) || 0);
+  const step = (Number(lg.matchMinutes) || 20) + (Number(lg.restMinutes) || 3);
+  const mins = start + (Number(slot) - 1) * step;
+  const h24 = Math.floor(mins / 60) % 24;
+  const mm = mins % 60;
+  const suffix = h24 >= 12 ? 'م' : 'ص';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return h12 + ':' + String(mm).padStart(2, '0') + ' ' + suffix;
+}
+
 /* ============ state ============ */
 
+const DEFAULT_LEAGUE = {
+  firstDate: '2026-12-29',
+  weeks: 4,
+  finalDate: '2027-01-26',
+  startTime: '19:00',
+  matchMinutes: 20,
+  restMinutes: 3
+};
+
 function seedState() {
-  return {
+  const st = {
     v: 1,
     seasonNo: 1,
     seasonName: monthLabel(),
     seasonStart: isoToday(),
     settings: Object.assign({}, DEFAULT_SETTINGS),
+    league: Object.assign({}, DEFAULT_LEAGUE),
     players: ROSTER.map((r, i) => ({ id: 'p' + (i + 1), team: r[0], name: r[1], value: r[2], pos: '' })),
     matchdays: [],
     archive: [],
-    fantasy: { owner: '', squad: [] }
+    fantasy: { owner: '', squad: [] },
+    admin: { pin: '', unlocked: false, managers: [] }
   };
+  st.matchdays = buildSeasonNights(st.league);
+  return st;
 }
 
 function demoState() {
-  const s = seedState();
-  const st = (g, a, motm, played, y) => ({ g: g || 0, a: a || 0, motm: !!motm, played: played !== false, m60: played !== false, y: y || 0, r: false });
-  s.matchdays = [
-    {
-      id: 'md1', date: '2026-12-15', matches: [
-        { id: 'm1', home: 'karitha', away: 'real', done: true, p: { p1: st(2, 1, true), p2: st(1, 0), p3: st(0, 2), p5: st(1, 0), p8: st(1, 0), p9: st(1, 1), p10: st(0, 1), p6: st(0, 0, false, true, 1) } },
-        { id: 'm2', home: 'shalal', away: 'kaab', done: true, p: { p15: st(2, 0, true), p16: st(1, 1), p20: st(1, 0), p24: st(1, 0), p27: st(0, 1) } }
-      ]
-    },
-    {
-      id: 'md2', date: '2026-12-22', matches: [
-        { id: 'm3', home: 'karitha', away: 'shalal', done: true, p: { p1: st(1, 1, true), p4: st(1, 0), p6: st(1, 0), p15: st(1, 0), p19: st(1, 0) } },
-        { id: 'm4', home: 'real', away: 'kaab', done: true, p: { p8: st(2, 1, true), p11: st(1, 0), p25: st(1, 0), p26: st(1, 1) } }
-      ]
-    },
-    {
-      id: 'md3', date: '2026-12-29', matches: [
-        { id: 'm5', home: 'karitha', away: 'kaab', done: false, p: { p1: st(1, 0, false, true) } }
-      ]
+  const st = seedState();
+  const put = (fx, teamId, n) => {
+    const ps = st.players.filter((p) => p.team === teamId);
+    for (let i = 0; i < n; i++) {
+      const p = ps[i % ps.length];
+      const cur = fx.p[p.id] || { g: 0, a: 0, played: true, y: 0, r: false };
+      cur.g++;
+      fx.p[p.id] = cur;
     }
-  ];
-  return s;
+  };
+  const play = (slot, hg, ag, winner) => {
+    const n0 = st.matchdays[0];
+    hydrateAll(st, n0);
+    const fx = n0.matches.find((m) => m.slot === slot);
+    if (!fx || !fx.home || !fx.away) return;
+    fx.p = {};
+    put(fx, fx.home, hg);
+    put(fx, fx.away, ag);
+    fx.done = true;
+    if (winner) fx.winner = winner;
+  };
+  play(1, 1, 3);
+  play(2, 2, 2, 'home');
+  play(3, 2, 1);
+  play(4, 0, 4);
+  play(5, 1, 1, 'away');
+  play(6, 3, 2);
+  play(7, 2, 0);
+  play(8, 1, 3);
+  return st;
 }
 
 function loadState() {
@@ -145,6 +290,9 @@ function loadState() {
     d.matchdays = Array.isArray(d.matchdays) ? d.matchdays : [];
     d.archive = Array.isArray(d.archive) ? d.archive : [];
     if (!d.fantasy || !Array.isArray(d.fantasy.squad)) d.fantasy = { owner: '', squad: [] };
+    d.league = Object.assign({}, DEFAULT_LEAGUE, d.league || {});
+    if (!d.admin) d.admin = { pin: '', unlocked: false, managers: [] };
+    if (!d.matchdays.length) d.matchdays = buildSeasonNights(d.league);
     return d;
   } catch (e) {
     return seedState();
@@ -199,7 +347,7 @@ function playerStats(matchdays) {
   }
   for (const md of matchdays) {
     for (const m of md.matches || []) {
-      if (!m.done) continue;
+      if (!m.done || !m.home || !m.away) continue;
       for (const p of S.players) {
         const st = m.p && m.p[p.id];
         if (!st) continue;
@@ -224,7 +372,7 @@ function teamTable() {
   rows.forEach((r) => { byId[r.team.id] = r; });
   for (const md of S.matchdays) {
     for (const m of md.matches || []) {
-      if (!m.done) continue;
+      if (!m.done || !m.home || !m.away) continue;
       const h = byId[m.home], a = byId[m.away];
       if (!h || !a) continue;
       const hg = teamGoals(m, m.home), ag = teamGoals(m, m.away);
@@ -252,7 +400,7 @@ function parseHash() {
   const raw = (location.hash || '').replace(/^#\/?/, '');
   const parts = raw.split('/').filter(Boolean);
   if (parts[0] === 'match' && parts[1] && parts[2]) return { name: 'match', md: parts[1], m: parts[2] };
-  if (['standings', 'record', 'fantasy', 'players', 'settings'].indexOf(parts[0]) >= 0) return { name: parts[0] };
+  if (['standings', 'record', 'fantasy', 'players', 'settings', 'admin'].indexOf(parts[0]) >= 0) return { name: parts[0] };
   return { name: 'standings' };
 }
 function go(path) { location.hash = '#/' + path; }
@@ -262,6 +410,7 @@ function go(path) { location.hash = '#/' + path; }
 let lastRoute = '';
 
 function render() {
+  hydrate();
   const r = parseHash();
   const routeKey = r.name + '/' + (r.md || '') + '/' + (r.m || '');
   const keepY = routeKey === lastRoute ? window.scrollY : 0;
@@ -273,6 +422,7 @@ function render() {
   else if (r.name === 'fantasy') html = viewFantasy();
   else if (r.name === 'match') html = viewMatch(r.md, r.m);
   else if (r.name === 'players') html = viewPlayers();
+  else if (r.name === 'admin') html = viewAdmin();
   else html = viewSettings();
 
   $('#app').innerHTML = html;
@@ -356,33 +506,56 @@ function viewStandings() {
 /* ---------- 2. سجّل ---------- */
 
 function viewRecord() {
-  const list = S.matchdays.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const nights = S.matchdays.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  if (!nights.length) return '<div class="card"><div class="empty"><b>مفيش تلاتات</b>افتح الإعدادات وظبط تاريخ أول تلات</div></div>';
+  const md = nights.find((n) => n.id === UI.night) || nights[0];
+  const lg = S.league;
+  const table = teamTable();
+  const playedCount = nights.reduce((t, n) => t + (n.matches || []).filter((m) => m.done && m.home && m.away).length, 0);
+  const totalCount = nights.reduce((t, n) => t + (n.matches || []).length, 0);
 
-  const cards = list.map((md) => {
-    const matches = (md.matches || []).map((m) => {
-      const h = teamById(m.home), a = teamById(m.away);
-      const hg = teamGoals(m, m.home), ag = teamGoals(m, m.away);
-      return '<button class="match-row" data-act="openMatch" data-md="' + md.id + '" data-m="' + m.id + '">' +
-        '<span class="mt">' + esc(h.short) + '</span>' +
-        '<span class="ms">' + (m.done ? hg + ' - ' + ag : 'مسودة') + '</span>' +
-        '<span class="mt l">' + esc(a.short) + '</span>' +
-        '</button>';
-    }).join('');
-    return '<div class="card">' +
-      '<div class="md-head"><span class="md-title">' + esc(fmtDate(md.date)) + '</span>' +
-      '<span class="badge">' + (md.matches || []).length + ' ماتش</span>' +
-      '<input type="date" value="' + esc(md.date) + '" data-act="mdDate" data-md="' + md.id + '">' +
-      '</div>' +
-      (matches || '<div class="empty" style="padding:12px">مفيش ماتشات في التلات ده</div>') +
-      '<button class="btn sm" style="margin-top:10px" data-act="addMatch" data-md="' + md.id + '">+ أضف ماتش</button>' +
-      '<button class="btn sm danger" style="margin-top:8px" data-act="delMatchday" data-md="' + md.id + '">حذف التلات</button>' +
+  const chips = nights.map((n) =>
+    '<button class="chip' + (n.id === md.id ? ' on' : '') + '" data-act="nightPick" data-md="' + n.id + '">' +
+    esc(n.label) + ' · ' + esc(fmtDate(n.date).replace(/،/g, '')) + '</button>').join('');
+
+  const fixtures = (md.matches || []).slice().sort((a, b) => a.slot - b.slot).map((m) => {
+    const ready = !!(m.home && m.away);
+    const h = ready ? teamById(m.home) : null;
+    const a = ready ? teamById(m.away) : null;
+    const hg = ready ? teamGoals(m, m.home) : 0;
+    const ag = ready ? teamGoals(m, m.away) : 0;
+    const lab = SLOT_LABEL[m.slot] || [];
+    const homeName = h ? h.short : (lab[0] || '—');
+    const awayName = a ? a.short : (lab[1] || '—');
+    const score = m.done && ready ? hg + ' - ' + ag : (ready ? 'لسه' : 'مستني');
+    return '<button class="fx' + (ready ? '' : ' pending') + '" data-act="openMatch" data-md="' + md.id + '" data-m="' + m.id + '">' +
+      '<span class="fx-time">' + fixtureTime(lg, m.slot) + '</span>' +
+      '<span class="fx-n">' + m.slot + '</span>' +
+      '<span class="fx-t">' + esc(homeName) + '</span>' +
+      '<span class="fx-s">' + score + '</span>' +
+      '<span class="fx-t left">' + esc(awayName) + '</span>' +
+      '</button>';
+  }).join('');
+
+  const rows = table.map((r, i) => {
+    const diff = r.gf - r.ga;
+    return '<div class="trow">' +
+      '<span class="rank' + (i === 0 ? ' top' : '') + '">' + (i + 1) + '</span>' +
+      '<span class="dot" style="background:' + r.team.color + '"></span>' +
+      '<div class="tmain"><div class="tname">' + esc(r.team.name) + '</div>' +
+      '<div class="tmeta">لعب ' + r.played + ' · ف ' + r.w + ' · ت ' + r.d + ' · خ ' + r.l + ' · <span class="mono">' + (diff > 0 ? '+' : '') + diff + '</span></div></div>' +
+      '<div class="tpts"><b>' + r.pts + '</b><span>نقطة</span></div>' +
       '</div>';
   }).join('');
 
-  return '<header class="page-h"><h1>سجّل التلات</h1><p>اعمل تلات جديد، ضيف الماتشات، وسجّل الأهداف والصناعة لكل لاعب</p></header>' +
-    '<button class="btn primary big" data-act="newMatchday">+ تلات جديد</button>' +
-    '<div style="height:14px"></div>' +
-    (cards || '<div class="card"><div class="empty"><b>مفيش تلاتات لسه</b>اضغط «تلات جديد» وابدأ</div></div>');
+  return '<header class="page-h"><h1>الدوري</h1><p>' + playedCount + ' من ' + totalCount + ' ماتش اتلعب · كل فريق بيلعب ٤ ماتشات في الليلة</p></header>' +
+    '<div class="card"><div class="card-h"><span>الترتيب التراكمي</span><span class="hint">' + nights.length + ' ليالي</span></div>' + rows + '</div>' +
+    '<div class="chips-row">' + chips + '</div>' +
+    '<div class="card">' +
+    '<div class="card-h"><span>' + esc(fmtDate(md.date)) + '</span><span class="hint">أول ماتش ' + fixtureTime(lg, 1) + '</span></div>' +
+    fixtures +
+    '</div>' +
+    '<div class="note" style="padding:0 4px 14px">الماتشات من ٣ لـ٨ بتتولد لوحدها من نتايج اللي قبلها. لو ماتش خلص تعادل، اختار الفايز من صفحة الماتش عشان البطولة تكمل.</div>';
 }
 
 /* ---------- 3. محرر الماتش ---------- */
@@ -399,6 +572,14 @@ function viewMatch(mdId, mId) {
   const found = findMatch(mdId, mId);
   if (!found) return '<div class="card"><div class="empty">الماتش مش موجود</div></div>';
   const md = found.md, m = found.m;
+  hydrate();
+  if (!m.home || !m.away) {
+    const lab = SLOT_LABEL[m.slot] || [];
+    return '<div class="mhead"><button class="icon-btn" data-act="back" aria-label="رجوع">→</button>' +
+      '<div style="flex:1"><div class="t">' + esc(fmtDate(md.date)) + '</div><div class="s">ماتش ' + m.slot + '</div></div></div>' +
+      '<div class="card"><div class="empty"><b>مستني نتيجة اللي قبله</b>' +
+      esc(lab[0] || '') + ' ضد ' + esc(lab[1] || '') + '<br>سجّل الماتشات اللي قبله الأول.</div></div>';
+  }
   const h = teamById(m.home), a = teamById(m.away);
   const hg = teamGoals(m, m.home), ag = teamGoals(m, m.away);
 
@@ -454,6 +635,13 @@ function viewMatch(mdId, mId) {
     '</div>' +
     cards +
     '<div style="height:6px"></div>' +
+    (m.done && hg === ag
+      ? '<div class="card"><div class="card-h">الماتش تعادل — مين الفايز؟</div>' +
+        '<div class="row2">' +
+        '<button class="btn' + (m.winner === 'home' ? ' primary' : '') + '" data-act="setWinner" data-side="home">' + esc(h.short) + '</button>' +
+        '<button class="btn' + (m.winner === 'away' ? ' primary' : '') + '" data-act="setWinner" data-side="away">' + esc(a.short) + '</button>' +
+        '</div><div class="note" style="margin-top:8px">من غير ما تحدد الفايز، ماتشات البطولة اللي بعد كده مش هتعرف مين يلعب.</div></div>'
+      : '') +
     (m.done
       ? '<button class="btn" data-act="unfinish">رجّع الماتش مسودة</button>'
       : '<button class="btn primary big" data-act="finish">خلص الماتش</button>') +
@@ -567,7 +755,82 @@ function viewPlayers() {
     blocks;
 }
 
+/* ---------- 6. لوحة الإدارة ---------- */
+
+function makeCode() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let c = '';
+  for (let i = 0; i < 6; i++) c += A[Math.floor(Math.random() * A.length)];
+  return c.slice(0, 3) + '-' + c.slice(3);
+}
+
+function copyText(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+function viewAdmin() {
+  const a = S.admin || (S.admin = { pin: '', unlocked: false, managers: [] });
+
+  if (!a.unlocked) {
+    return '<div class="mhead"><button class="icon-btn" data-act="back" aria-label="رجوع">→</button>' +
+      '<div style="flex:1"><div class="t">وضع المدير</div><div class="s">محمي برقم سري</div></div></div>' +
+      '<div class="card">' +
+      '<div class="card-h">' + (a.pin ? 'ادخل الرقم السري' : 'حدد رقم سري جديد') + '</div>' +
+      '<div class="note">' + (a.pin ? 'الرقم اللي حددته قبل كده.' : 'أول مرة — اختار رقم ٤ أرقام هتحتاجه بعد كده عشان تعدّل النتايج والأسعار والأكواد.') + '</div>' +
+      '<input class="owner" id="pin" type="tel" inputmode="numeric" maxlength="4" placeholder="٤ أرقام">' +
+      '<button class="btn primary" style="margin-top:10px" data-act="' + (a.pin ? 'unlockPin' : 'setPin') + '">' +
+      (a.pin ? 'افتح' : 'حدد الرقم') + '</button>' +
+      '</div>' +
+      '<div class="note" style="padding:0 4px">لو نسيت الرقم، مفيش استرجاع — البيانات على الجهاز ومحدش يقدر يفتحها غيرك.</div>';
+  }
+
+  const managers = (a.managers || []).map((m) =>
+    '<div class="prow">' +
+    '<span class="dot" style="background:var(--accent);height:20px"></span>' +
+    '<div class="pname">' + esc(m.name) + '<div class="psub mono">' + esc(m.code) + '</div></div>' +
+    '<button class="btn sm" style="width:auto;padding:8px 10px" data-act="copyCode" data-code="' + esc(m.code) + '">انسخ</button>' +
+    '<button class="icon-btn" style="width:32px;height:32px" data-act="delManager" data-id="' + m.id + '" aria-label="امسح">×</button>' +
+    '</div>').join('');
+
+  return '<div class="mhead"><button class="icon-btn" data-act="back" aria-label="رجوع">→</button>' +
+    '<div style="flex:1"><div class="t">وضع المدير</div><div class="s">مفتوح</div></div>' +
+    '<button class="btn sm" style="width:auto;padding:8px 12px" data-act="adminLock">اقفل</button></div>' +
+
+    '<div class="card"><div class="card-h">النتايج والأسعار</div>' +
+    '<div class="row2"><button class="btn" data-act="goRecord">النتايج</button>' +
+    '<button class="btn" data-act="goPlayers">الأسعار</button></div>' +
+    '<div class="note" style="margin-top:8px">سجّل نتيجة كل ماتش من صفحة الدوري، وغيّر أسعار اللاعيبة من صفحة اللاعبين.</div></div>' +
+
+    '<div class="card"><div class="card-h">أكواد اللاعبين<span class="hint">' + (a.managers || []).length + ' كود</span></div>' +
+    '<div class="note">كل واحد بيدخل بكوده ويبني تشكيلته. الكود بيشتغل مرة واحدة على فون واحد.</div>' +
+    '<input class="owner" id="mname" type="text" placeholder="اسم اللاعب">' +
+    '<button class="btn primary" style="margin-top:10px" data-act="addManager">ولّد كود</button>' +
+    (managers ? '<div style="margin-top:12px">' + managers + '</div>' : '') +
+    '</div>' +
+
+    '<div class="card"><div class="card-h">إعدادات اللعبة</div>' +
+    '<div class="note">قيم النقط وعدد لاعيبة التشكيلة والميزانية ومواعيد الليالي كلها في شاشة الإعدادات.</div>' +
+    '<button class="btn" style="margin-top:10px" data-act="goSettings">افتح الإعدادات</button></div>' +
+
+    '<div class="note" style="padding:0 4px 14px">الأكواد دي محفوظة على الفون ده بس لحد ما قاعدة البيانات تتوصل، وبعدها هتبقى مشتركة مع كل اللاعبين.</div>';
+}
+
 /* ---------- 5. الإعدادات ---------- */
+
+function leagueField(key, label, type) {
+  return '<label class="fld">' + label +
+    '<input type="' + (type || 'text') + '" data-league="' + key + '" value="' + esc(S.league[key]) + '">' +
+    '</label>';
+}
 
 function numField(key, label) {
   return '<label class="fld">' + label +
@@ -598,6 +861,26 @@ function viewSettings() {
     numField('budget', 'ميزانية التشكيلة (مليون)') +
     '</div>' +
     '<button class="btn ghost sm" style="margin-top:10px" data-act="resetPoints">رجّع القيم الافتراضية</button>' +
+    '</section>' +
+
+    '<section class="card">' +
+    '<div class="card-h">الدوري<span class="hint">٨ ماتشات كل ليلة</span></div>' +
+    '<div class="grid2">' +
+    leagueField('firstDate', 'تاريخ أول تلات', 'date') +
+    leagueField('weeks', 'عدد التلاتاء', 'number') +
+    leagueField('finalDate', 'تاريخ النهائي', 'date') +
+    leagueField('startTime', 'بداية أول ماتش', 'time') +
+    leagueField('matchMinutes', 'مدة الماتش (دقيقة)', 'number') +
+    leagueField('restMinutes', 'الراحة بين الماتشات (دقيقة)', 'number') +
+    '</div>' +
+    '<button class="btn sm" style="margin-top:10px" data-act="rebuildNights">ولّد الليالي من التواريخ دي</button>' +
+    '<div class="note" style="margin-top:8px">لو غيّرت التواريخ، اضغط «ولّد الليالي» — ده بيمسح النتايج المسجلة.</div>' +
+    '</section>' +
+
+    '<section class="card">' +
+    '<div class="card-h">وضع المدير</div>' +
+    '<div class="note">النتايج والأسعار وأكواد اللاعبين محميين برقم سري ٤ أرقام.</div>' +
+    '<button class="btn" style="margin-top:10px" data-act="openAdmin">افتح لوحة الإدارة</button>' +
     '</section>' +
 
     '<section class="card">' +
@@ -727,7 +1010,9 @@ function bindClicks() {
     if (act === 'scope') { UI.scope = btn.dataset.scope; render(); return; }
     if (act === 'back') { go('record'); return; }
 
-    /* ---- matchday ---- */
+    /* ---- الدوري ---- */
+    if (act === 'nightPick') { UI.night = btn.dataset.md; render(); return; }
+
     if (act === 'newMatchday') { newMatchday(); return; }
 
     if (act === 'addMatch') { addMatch(btn.dataset.md); return; }
@@ -803,6 +1088,8 @@ function bindClicks() {
         });
         save(); render(); return;
       }
+
+      if (act === 'setWinner') { m.winner = m.winner === btn.dataset.side ? '' : btn.dataset.side; save(); render(); return; }
 
       if (act === 'finish') { m.done = true; save(); go('record'); toast('النتيجة اتسجلت'); return; }
       if (act === 'unfinish') { m.done = false; save(); render(); toast('الماتش بقى مسودة'); return; }
@@ -913,6 +1200,45 @@ function bindClicks() {
       return;
     }
 
+    /* ---- league / admin ---- */
+    if (act === 'rebuildNights') {
+      if (!confirm('هيتولّد ٤ تلاتاء + نهائي من التواريخ الجديدة، وكل النتايج المسجلة هتتمسح. تمام؟')) return;
+      S.matchdays = buildSeasonNights(S.league);
+      save(); render(); toast('الليالي اتولدت من جديد');
+      return;
+    }
+    if (act === 'openAdmin') { go('admin'); return; }
+    if (act === 'setPin') {
+      const v = ($('#pin').value || '').trim();
+      if (!/^[0-9]{4}$/.test(v)) { toast('لازم ٤ أرقام'); return; }
+      S.admin.pin = v; S.admin.unlocked = true; save(); render(); toast('الرقم اتحدد — وضع المدير مفتوح');
+      return;
+    }
+    if (act === 'unlockPin') {
+      const v = ($('#pin').value || '').trim();
+      if (v !== S.admin.pin) { toast('الرقم غلط'); return; }
+      S.admin.unlocked = true; save(); render(); toast('وضع المدير مفتوح');
+      return;
+    }
+    if (act === 'adminLock') { S.admin.unlocked = false; save(); render(); toast('اتقفل'); return; }
+    if (act === 'addManager') {
+      const n = ($('#mname').value || '').trim();
+      if (!n) { toast('اكتب اسم اللاعب'); return; }
+      if (!S.admin.managers) S.admin.managers = [];
+      S.admin.managers.push({ id: uid('mgr'), name: n, code: makeCode(), created: isoToday() });
+      save(); render(); toast('الكود اتولد');
+      return;
+    }
+    if (act === 'delManager') {
+      if (!confirm('تمسح الكود ده؟')) return;
+      S.admin.managers = (S.admin.managers || []).filter((m) => m.id !== btn.dataset.id);
+      save(); render(); return;
+    }
+    if (act === 'copyCode') { toast(copyText(btn.dataset.code) ? 'الكود اتنسخ' : 'مش قادر أنسخ'); return; }
+    if (act === 'goRecord') { go('record'); return; }
+    if (act === 'goPlayers') { go('players'); return; }
+    if (act === 'goSettings') { go('settings'); return; }
+
     /* ---- settings ---- */
     if (act === 'resetPoints') {
       S.settings = Object.assign({}, DEFAULT_SETTINGS);
@@ -940,6 +1266,8 @@ function bindClicks() {
       if (!isNaN(v)) { S.settings[k] = v; save(); }
       return;
     }
+    const lg = e.target.closest('[data-league]');
+    if (lg) { S.league[lg.dataset.league] = lg.value; save(); return; }
     const ow = e.target.closest('[data-act="squadOwner"]');
     if (ow) { S.fantasy.owner = ow.value; save(); return; }
     const dt = e.target.closest('[data-act="mdDate"]');
@@ -950,6 +1278,8 @@ function bindClicks() {
   });
 
   document.addEventListener('change', (e) => {
+    const lg = e.target.closest('[data-league]');
+    if (lg) { S.league[lg.dataset.league] = lg.value; save(); return; }
     const ow = e.target.closest('[data-act="squadOwner"]');
     if (ow) { S.fantasy.owner = ow.value; save(); return; }
     const dt = e.target.closest('[data-act="mdDate"]');
