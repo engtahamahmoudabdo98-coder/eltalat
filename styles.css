@@ -506,3 +506,40 @@ a { color: inherit; text-decoration: none; }
 
 .note { font-size: 11.5px; color: var(--dim); line-height: 1.6; }
 .mono { direction: ltr; unicode-bidi: embed; }
+
+/* ---------- fantasy ---------- */
+.budget { display: flex; align-items: baseline; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.budget b { color: var(--text); font-size: 15px; font-weight: 900; }
+.bar { height: 8px; border-radius: 99px; background: #0A1220; border: 1px solid var(--line); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, #23C878, #43EE9A); transition: width .2s; }
+.owner {
+  width: 100%; margin-top: 12px; padding: 11px 12px; border-radius: 12px;
+  background: #0A1220; border: 1px solid var(--line); color: var(--text); font-weight: 700;
+}
+.owner:focus { outline: none; border-color: rgba(55, 224, 139, .55); }
+.slots { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.slot {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border-radius: 12px; background: rgba(55, 224, 139, .09); border: 1px solid rgba(55, 224, 139, .3);
+}
+.slot.empty { background: #0B1420; border: 1px dashed var(--line-2); color: var(--dim); }
+.slot-n { width: 18px; font-size: 11px; color: var(--dim); font-weight: 800; }
+.slot-name { flex: 1 1 auto; font-weight: 800; font-size: 14px; }
+.slot-meta { font-size: 11.5px; color: var(--muted); }
+.slot-x { width: 28px; height: 28px; border-radius: 8px; background: rgba(255, 94, 122, .14); color: var(--danger); font-size: 16px; font-weight: 800; }
+.row2 { display: flex; gap: 8px; margin-top: 12px; }
+.row2 .btn + .btn { margin-top: 0; }
+.frow {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, .05); text-align: right;
+}
+.frow:last-child { border-bottom: 0; }
+.frow .fname { flex: 1 1 auto; font-weight: 700; font-size: 14px; }
+.frow .fval { font-size: 12px; color: var(--muted); font-weight: 700; }
+.frow .fmark {
+  width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, .07); font-weight: 900; font-size: 14px; color: var(--muted);
+}
+.frow.on .fmark { background: rgba(55, 224, 139, .2); color: var(--accent); }
+.frow.on .fname { color: #9CF3C6; }
+.frow.dis { opacity: .4; }

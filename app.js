@@ -13,7 +13,8 @@ const DEFAULT_SETTINGS = {
   assist: 3,
   csGK: 4, csDEF: 4, csMID: 1, csFWD: 0,
   appShort: 1, appLong: 2,
-  motm: 3, yellow: -1, red: -3
+  motm: 3, yellow: -1, red: -3,
+  squadSize: 7, budget: 40
 };
 
 const TEAMS = [
@@ -27,37 +28,37 @@ const POSITIONS = { GK: 'حارس', DEF: 'مدافع', MID: 'وسط', FWD: 'مه
 
 /* الأربعة فرق والـ٢٨ لاعب من صورة التقسيم — القيم بالمليون يورو */
 const ROSTER = [
-  ['karitha', 'احمد بحيري', 9],
-  ['karitha', 'احمد بن سعد', 10],
-  ['karitha', 'احمد خطاب', 6],
-  ['karitha', 'حسني', 10],
-  ['karitha', 'شعبان عيد', 8],
-  ['karitha', 'منص', 5],
-  ['karitha', 'عبدالعظيم', 5],
+  ['karitha', 'احمد بحيري', 7],
+  ['karitha', 'احمد بن سعد', 8],
+  ['karitha', 'احمد خطاب', 4],
+  ['karitha', 'حسني', 8],
+  ['karitha', 'شعبان عيد', 6],
+  ['karitha', 'منص', 3],
+  ['karitha', 'عبدالعظيم', 3],
 
-  ['real', 'احمد محمود', 10],
-  ['real', 'دكتور رجب', 5],
-  ['real', 'عبدالرحمن مجدي', 10],
-  ['real', 'عبدالله خميس', 5],
-  ['real', 'م. خميس', 10],
-  ['real', 'محمد سامي زينهم', 7],
-  ['real', 'محمد شميسة', 5],
+  ['real', 'احمد محمود', 8],
+  ['real', 'دكتور رجب', 3],
+  ['real', 'عبدالرحمن مجدي', 8],
+  ['real', 'عبدالله خميس', 3],
+  ['real', 'م. خميس', 8],
+  ['real', 'محمد سامي زينهم', 5],
+  ['real', 'محمد شميسة', 3],
 
-  ['shalal', 'ابراهيم عبدالله', 10],
-  ['shalal', 'سيد عبدالتي', 10],
-  ['shalal', 'عبدالرحمن محمود', 5],
-  ['shalal', 'محمد القصاص', 6],
-  ['shalal', 'عبدالله سعيد', 6],
-  ['shalal', 'محمد افراج', 9],
-  ['shalal', 'عبدالله بلحه', 5],
+  ['shalal', 'ابراهيم عبدالله', 8],
+  ['shalal', 'سيد عبدالتي', 8],
+  ['shalal', 'عبدالرحمن محمود', 3],
+  ['shalal', 'محمد القصاص', 4],
+  ['shalal', 'عبدالله سعيد', 4],
+  ['shalal', 'محمد افراج', 7],
+  ['shalal', 'عبدالله بلحه', 3],
 
-  ['kaab', 'احمد رافت ايوب', 5],
-  ['kaab', 'احمد علي', 5],
-  ['kaab', 'أمير عماد', 10],
-  ['kaab', 'رجب داوود', 8],
-  ['kaab', 'سعيد ابراهيم', 10],
-  ['kaab', 'عبدالرحمن عماد', 9],
-  ['kaab', 'مصطفى عبدالله', 5]
+  ['kaab', 'احمد رافت ايوب', 3],
+  ['kaab', 'احمد علي', 3],
+  ['kaab', 'أمير عماد', 8],
+  ['kaab', 'رجب داوود', 6],
+  ['kaab', 'سعيد ابراهيم', 8],
+  ['kaab', 'عبدالرحمن عماد', 7],
+  ['kaab', 'مصطفى عبدالله', 3]
 ];
 
 /* ============ helpers ============ */
@@ -100,7 +101,8 @@ function seedState() {
     settings: Object.assign({}, DEFAULT_SETTINGS),
     players: ROSTER.map((r, i) => ({ id: 'p' + (i + 1), team: r[0], name: r[1], value: r[2], pos: '' })),
     matchdays: [],
-    archive: []
+    archive: [],
+    fantasy: { owner: '', squad: [] }
   };
 }
 
@@ -138,6 +140,7 @@ function loadState() {
     d.settings = Object.assign({}, DEFAULT_SETTINGS, d.settings || {});
     d.matchdays = Array.isArray(d.matchdays) ? d.matchdays : [];
     d.archive = Array.isArray(d.archive) ? d.archive : [];
+    if (!d.fantasy || !Array.isArray(d.fantasy.squad)) d.fantasy = { owner: '', squad: [] };
     return d;
   } catch (e) {
     return seedState();
@@ -260,7 +263,7 @@ function parseHash() {
   const raw = (location.hash || '').replace(/^#\/?/, '');
   const parts = raw.split('/').filter(Boolean);
   if (parts[0] === 'match' && parts[1] && parts[2]) return { name: 'match', md: parts[1], m: parts[2] };
-  if (['standings', 'record', 'players', 'settings'].indexOf(parts[0]) >= 0) return { name: parts[0] };
+  if (['standings', 'record', 'fantasy', 'players', 'settings'].indexOf(parts[0]) >= 0) return { name: parts[0] };
   return { name: 'standings' };
 }
 function go(path) { location.hash = '#/' + path; }
@@ -278,6 +281,7 @@ function render() {
   let html = '';
   if (r.name === 'standings') html = viewStandings();
   else if (r.name === 'record') html = viewRecord();
+  else if (r.name === 'fantasy') html = viewFantasy();
   else if (r.name === 'match') html = viewMatch(r.md, r.m);
   else if (r.name === 'players') html = viewPlayers();
   else html = viewSettings();
@@ -477,6 +481,64 @@ function viewMatch(mdId, mId) {
     '<div class="note">شباك نظيف بيتحسب لوحده لو الخصم مجابش ولا هدف. النقط بتظهر جنب اسم اللاعب وبتتحدث مع كل ضغطة.</div>';
 }
 
+
+/* ---------- 3.b الفانتازي ---------- */
+
+function squadIds() { return (S.fantasy && Array.isArray(S.fantasy.squad)) ? S.fantasy.squad : []; }
+function squadCost() {
+  return squadIds().reduce((t, id) => { const p = playerById(id); return t + (p ? Number(p.value) || 0 : 0); }, 0);
+}
+
+function viewFantasy() {
+  const size = Number(S.settings.squadSize) || 7;
+  const budget = Number(S.settings.budget) || 40;
+  const ids = squadIds();
+  const cost = squadCost();
+  const left = budget - cost;
+  const full = ids.length >= size;
+  const pct = budget > 0 ? Math.min(100, Math.round((cost / budget) * 100)) : 0;
+
+  let slots = '';
+  for (let i = 0; i < size; i++) {
+    const p = ids[i] ? playerById(ids[i]) : null;
+    slots += p
+      ? '<div class="slot"><span class="slot-n">' + (i + 1) + '</span><span class="slot-name">' + esc(p.name) + '</span>' +
+        '<span class="slot-meta">' + esc(teamById(p.team).short) + ' · ' + (p.value || 0) + 'M</span>' +
+        '<button class="slot-x" data-act="squadRemove" data-pid="' + p.id + '" aria-label="شيل">×</button></div>'
+      : '<div class="slot empty"><span class="slot-n">' + (i + 1) + '</span><span class="slot-name">فاضي</span></div>';
+  }
+
+  const teamsHtml = TEAMS.map((t) => {
+    const roster = S.players.filter((p) => p.team === t.id);
+    const rows = roster.map((p) => {
+      const inSquad = ids.indexOf(p.id) >= 0;
+      const blocked = !inSquad && (full || (Number(p.value) || 0) > left);
+      return '<button class="frow' + (inSquad ? ' on' : '') + (blocked ? ' dis' : '') + '"' +
+        (blocked ? ' disabled' : '') + ' data-act="squadToggle" data-pid="' + p.id + '">' +
+        '<span class="fname">' + esc(p.name) + '</span>' +
+        '<span class="fval">' + (p.value || 0) + 'M</span>' +
+        '<span class="fmark">' + (inSquad ? '✓' : '+') + '</span></button>';
+    }).join('');
+    return '<div class="card"><div class="card-h"><span>' + esc(t.name) + '</span>' +
+      '<span class="hint">' + roster.reduce((a, p) => a + (Number(p.value) || 0), 0) + ' مليون</span></div>' + rows + '</div>';
+  }).join('');
+
+  return '<header class="page-h"><h1>فانتازي التلات</h1><p>اختار ' + size + ' لاعبين في حدود ' + budget + ' مليون</p></header>' +
+    '<div class="card">' +
+    '<div class="budget"><span>صرفت</span><b>' + cost + ' من ' + budget + ' مليون</b></div>' +
+    '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+    '<div class="note" style="margin-top:8px">فاضل <b>' + left + '</b> مليون · مختار ' + ids.length + ' من ' + size + '</div>' +
+    '<input class="owner" type="text" placeholder="اسمك في التشكيلة" value="' + esc(S.fantasy.owner || '') + '" data-act="squadOwner">' +
+    '<div class="slots">' + slots + '</div>' +
+    '<div class="row2">' +
+    '<button class="btn" data-act="squadCopy">انسخ التشكيلة</button>' +
+    '<button class="btn ghost" data-act="squadClear">امسح التشكيلة</button>' +
+    '</div>' +
+    '</div>' +
+    '<div class="note" style="padding:0 4px 10px">التشكيلة بتتحفظ على فونك. عشان طه يشوفها، اضغط «انسخ التشكيلة» وابعتها في الجروب.</div>' +
+    teamsHtml;
+}
+
 /* ---------- 4. اللاعبين ---------- */
 
 function viewPlayers() {
@@ -540,6 +602,8 @@ function viewSettings() {
     numField('appLong', 'مشاركة +٦٠ دقيقة') +
     numField('yellow', 'إنذار') +
     numField('red', 'طرد') +
+    numField('squadSize', 'عدد لاعيبة التشكيلة') +
+    numField('budget', 'ميزانية التشكيلة (مليون)') +
     '</div>' +
     '<button class="btn ghost sm" style="margin-top:10px" data-act="resetPoints">رجّع القيم الافتراضية</button>' +
     '</section>' +
@@ -746,7 +810,8 @@ function bindClicks() {
           }
           st.motm = !st.motm;
           if (st.motm) st.played = true;
-        } else { st[f] = !st[f]; }
+        } else if (f === 'y') { st.y = st.y ? 0 : 1; }
+        else { st[f] = !st[f]; }
         save(); render(); return;
       }
 
@@ -807,6 +872,51 @@ function bindClicks() {
       return;
     }
 
+    /* ---- fantasy ---- */
+    if (act === 'squadToggle') {
+      const pid = btn.dataset.pid;
+      const size = Number(S.settings.squadSize) || 7;
+      const budget = Number(S.settings.budget) || 40;
+      const ids = squadIds().slice();
+      const at = ids.indexOf(pid);
+      if (at >= 0) { ids.splice(at, 1); }
+      else {
+        const p = playerById(pid);
+        const cost = ids.reduce((t, id) => { const q = playerById(id); return t + (q ? Number(q.value) || 0 : 0); }, 0);
+        if (ids.length >= size) { toast('التشكيلة كاملة'); return; }
+        if (p && cost + (Number(p.value) || 0) > budget) { toast('الميزانية مش كفاية'); return; }
+        ids.push(pid);
+      }
+      S.fantasy.squad = ids;
+      save(); render(); return;
+    }
+    if (act === 'squadRemove') {
+      S.fantasy.squad = squadIds().filter((id) => id !== btn.dataset.pid);
+      save(); render(); return;
+    }
+    if (act === 'squadClear') {
+      S.fantasy.squad = [];
+      save(); render(); toast('التشكيلة اتمسحت'); return;
+    }
+    if (act === 'squadCopy') {
+      const ids = squadIds();
+      if (!ids.length) { toast('مفيش لاعبين مختارين'); return; }
+      const lines = ids.map((id) => playerById(id)).filter(Boolean)
+        .map((p) => p.name + ' (' + (p.value || 0) + 'M)');
+      const text = 'تشكيلة ' + (S.fantasy.owner || '') + '\n' + lines.join('\n') + '\nالإجمالي: ' + squadCost() + ' مليون';
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      ta.remove();
+      toast(ok ? 'التشكيلة اتنسخت' : 'مش قادر أنسخ — اكتبها بإيدك');
+      return;
+    }
+
     /* ---- settings ---- */
     if (act === 'resetPoints') {
       S.settings = Object.assign({}, DEFAULT_SETTINGS);
@@ -834,6 +944,8 @@ function bindClicks() {
       if (!isNaN(v)) { S.settings[k] = v; save(); }
       return;
     }
+    const ow = e.target.closest('[data-act="squadOwner"]');
+    if (ow) { S.fantasy.owner = ow.value; save(); return; }
     const dt = e.target.closest('[data-act="mdDate"]');
     if (dt) {
       const md = S.matchdays.find((x) => x.id === dt.dataset.md);
@@ -842,6 +954,8 @@ function bindClicks() {
   });
 
   document.addEventListener('change', (e) => {
+    const ow = e.target.closest('[data-act="squadOwner"]');
+    if (ow) { S.fantasy.owner = ow.value; save(); return; }
     const dt = e.target.closest('[data-act="mdDate"]');
     if (dt) { render(); return; }
     const imp = e.target.closest('[data-act="import"]');
