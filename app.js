@@ -303,10 +303,76 @@ let S = DEMO ? demoState() : loadState();
 
 const UI = { tab: 'teams', scope: 'month', mdTeam: null, sheetPos: '' };
 
+const SB_URL = 'https://xlzqryhdpxmdzkjilhoa.supabase.co';
+const SB_KEY = 'sb_publishable_JXtOjpumoCl_gU2e5ABFyQ_EPI2QGX9';
+const SYNC = { on: false, busy: false, timer: null };
+
+function sbHeaders() {
+  return { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' };
+}
+
+async function sbPull() {
+  try {
+    const r = await fetch(SB_URL + '/rest/v1/eltalat_state?id=eq.main&select=data', { headers: sbHeaders(), cache: 'no-store' });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return rows && rows[0] ? rows[0].data : null;
+  } catch (e) { return null; }
+}
+
+async function sbPush() {
+  if (!SYNC.on || DEMO) return;
+  SYNC.busy = true;
+  try {
+    await fetch(SB_URL + '/rest/v1/eltalat_state', {
+      method: 'POST',
+      headers: Object.assign(sbHeaders(), { Prefer: 'resolution=merge-duplicates' }),
+      body: JSON.stringify({ id: 'main', data: S, updated_at: new Date().toISOString() })
+    });
+    SYNC.ok = true;
+  } catch (e) {
+    SYNC.ok = false;
+  }
+  SYNC.busy = false;
+  paintSync();
+}
+
+function paintSync() {
+  const el = document.getElementById('sync');
+  if (!el) return;
+  el.textContent = !SYNC.on ? 'على الجهاز' : (SYNC.ok ? 'متزامن' : 'بيحاول يتزامن');
+  el.className = 'sync ' + (!SYNC.on ? 'local' : (SYNC.ok ? 'ok' : 'wait'));
+}
+
 function save() {
   if (DEMO) return;
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('مش قادر أحفظ على الجهاز'); }
+  if (SYNC.on) {
+    clearTimeout(SYNC.timer);
+    SYNC.timer = setTimeout(sbPush, 1200);
+  }
+}
+
+async function bootSync() {
+  const remote = await sbPull();
+  if (remote && remote.players && remote.players.length) {
+    S = remote;
+    S.settings = Object.assign({}, DEFAULT_SETTINGS, S.settings || {});
+    S.league = Object.assign({}, DEFAULT_LEAGUE, S.league || {});
+    if (!S.fantasy || !Array.isArray(S.fantasy.squad)) S.fantasy = { owner: '', squad: [] };
+    if (!S.admin) S.admin = { pin: '', unlocked: false, managers: [] };
+    if (!S.matchdays || !S.matchdays.length) S.matchdays = buildSeasonNights(S.league);
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    SYNC.on = true; SYNC.ok = true;
+  } else if (remote === null) {
+    SYNC.on = false;
+  } else {
+    SYNC.on = true; SYNC.ok = false;
+    sbPush();
+  }
+  render();
+  paintSync();
 }
 
 /* ============ calculations ============ */
@@ -431,6 +497,7 @@ function render() {
     t.classList.toggle('on', on);
   });
   window.scrollTo(0, keepY);
+  paintSync();
 }
 
 /* ---------- 1. الترتيب ---------- */
@@ -1399,6 +1466,7 @@ function exportBackup() {
 bindClicks();
 if (!location.hash) location.hash = '#/standings';
 render();
+if (!DEMO) bootSync();
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
