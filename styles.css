@@ -570,3 +570,18 @@ a { color: inherit; text-decoration: none; }
 .who { margin-top: 10px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
 .who b { color: var(--text); }
 .linkout { color: var(--accent); font-size: 12px; font-weight: 800; text-decoration: underline; }
+
+/* ---------- admin entry ---------- */
+.admin-cta {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 14px; margin-bottom: 12px; border-radius: 16px; text-align: right;
+  background: linear-gradient(180deg, #16243A, #101B2C);
+  border: 1px solid rgba(55, 224, 139, .35);
+}
+.admin-cta .admin-ico { width: 38px; height: 38px; border-radius: 12px; background: rgba(55,224,139,.15); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 19px; }
+.admin-cta .admin-txt { flex: 1 1 auto; display: flex; flex-direction: column; }
+.admin-cta .admin-txt b { font-size: 15px; font-weight: 900; }
+.admin-cta .admin-txt i { font-style: normal; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.admin-cta .admin-arrow { color: var(--dim); font-size: 20px; }
+.ph-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mini-btn { font-size: 12px; font-weight: 800; padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(55,224,139,.4); color: #9CF3C6; background: rgba(55,224,139,.12); }

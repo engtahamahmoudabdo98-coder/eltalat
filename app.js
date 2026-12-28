@@ -615,7 +615,8 @@ function viewRecord() {
       '</div>';
   }).join('');
 
-  return '<header class="page-h"><h1>الدوري</h1><p>' + playedCount + ' من ' + totalCount + ' ماتش اتلعب · كل فريق بيلعب ٤ ماتشات في الليلة</p></header>' +
+  return '<header class="page-h"><div class="ph-row"><h1>الدوري</h1>' +
+    '<button class="mini-btn" data-act="openAdmin">الإدارة</button></div><p>' + playedCount + ' من ' + totalCount + ' ماتش اتلعب · كل فريق بيلعب ٤ ماتشات في الليلة</p></header>' +
     '<div class="card"><div class="card-h"><span>الترتيب التراكمي</span><span class="hint">' + nights.length + ' ليالي</span></div>' + rows + '</div>' +
     '<div class="chips-row">' + chips + '</div>' +
     '<div class="card">' +
@@ -932,6 +933,11 @@ function viewSettings() {
   }).join('');
 
   return '<header class="page-h"><h1>الإعدادات</h1><p>قيم النقط والموسم والبيانات</p></header>' +
+    '<button class="admin-cta" data-act="openAdmin">' +
+    '<span class="admin-ico">⚙</span>' +
+    '<span class="admin-txt"><b>لوحة الإدارة</b><i>النتايج · الأسعار · أكواد اللاعبين</i></span>' +
+    '<span class="admin-arrow">‹</span>' +
+    '</button>' +
 
     '<section class="card">' +
     '<div class="card-h">نظام النقط<span class="hint">عدّل أي رقم والنقط بتتحسب فورًا</span></div>' +
@@ -962,11 +968,6 @@ function viewSettings() {
     '<div class="note" style="margin-top:8px">لو غيّرت التواريخ، اضغط «ولّد الليالي» — ده بيمسح النتايج المسجلة.</div>' +
     '</section>' +
 
-    '<section class="card">' +
-    '<div class="card-h">وضع المدير</div>' +
-    '<div class="note">النتايج والأسعار وأكواد اللاعبين محميين برقم سري ٤ أرقام.</div>' +
-    '<button class="btn" style="margin-top:10px" data-act="openAdmin">افتح لوحة الإدارة</button>' +
-    '</section>' +
 
     '<section class="card">' +
     '<div class="card-h">الموسم</div>' +
