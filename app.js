@@ -9,12 +9,16 @@ const KEY = 'eltalat.v1';
 const DEMO = new URLSearchParams(location.search).has('demo');
 
 const DEFAULT_SETTINGS = {
-  goalGK: 6, goalDEF: 6, goalMID: 5, goalFWD: 4,
+  goal: 5,
   assist: 3,
-  csGK: 4, csDEF: 4, csMID: 1, csFWD: 0,
-  appShort: 1, appLong: 2,
-  motm: 3, yellow: -1, red: -3,
-  squadSize: 7, budget: 40
+  cs: 4,
+  app: 2,
+  yellow: -1,
+  red: -3,
+  squadSize: 7,
+  budget: 40,
+  starters: 5,
+  bench: 2
 };
 
 const TEAMS = [
@@ -45,7 +49,7 @@ const ROSTER = [
   ['real', 'محمد شميسة', 3],
 
   ['shalal', 'ابراهيم عبدالله', 8],
-  ['shalal', 'سيد عبدالتي', 8],
+  ['shalal', 'خالد صلاح', 8],
   ['shalal', 'عبدالرحمن محمود', 3],
   ['shalal', 'محمد القصاص', 4],
   ['shalal', 'عبدالله سعيد', 4],
@@ -159,19 +163,6 @@ function save() {
 
 /* ============ calculations ============ */
 
-function goalPts(settings, pos) {
-  if (pos === 'GK') return settings.goalGK;
-  if (pos === 'DEF') return settings.goalDEF;
-  if (pos === 'FWD') return settings.goalFWD;
-  return settings.goalMID; // وسط، أو مركز مش محدد
-}
-function csPts(settings, pos) {
-  if (pos === 'GK') return settings.csGK;
-  if (pos === 'DEF') return settings.csDEF;
-  if (pos === 'FWD') return settings.csFWD;
-  return settings.csMID;
-}
-
 function teamGoals(match, teamId) {
   let g = 0;
   for (const p of S.players) {
@@ -189,15 +180,13 @@ function keptCleanSheet(match, teamId) {
 function matchPoints(match, player) {
   const st = (match.p && match.p[player.id]) || {};
   const s = S.settings;
-  const pos = posOf(player);
   let pts = 0;
-  if (st.played) pts += st.m60 ? s.appLong : s.appShort;
-  pts += (Number(st.g) || 0) * goalPts(s, pos);
-  pts += (Number(st.a) || 0) * s.assist;
-  if (st.played && keptCleanSheet(match, player.team)) pts += csPts(s, pos);
-  if (st.motm) pts += s.motm;
-  pts += (Number(st.y) || 0) * s.yellow;
-  if (st.r) pts += s.red;
+  if (st.played) pts += Number(s.app) || 0;
+  pts += (Number(st.g) || 0) * (Number(s.goal) || 0);
+  pts += (Number(st.a) || 0) * (Number(s.assist) || 0);
+  if (st.played && keptCleanSheet(match, player.team)) pts += Number(s.cs) || 0;
+  pts += (Number(st.y) || 0) * (Number(s.yellow) || 0);
+  if (st.r) pts += Number(s.red) || 0;
   return pts;
 }
 
@@ -326,8 +315,7 @@ function viewStandings() {
       return '<div class="prow">' +
         '<span class="rank' + (i === 0 ? ' top' : '') + '">' + (i + 1) + '</span>' +
         '<span class="dot" style="background:' + t.color + ';height:22px"></span>' +
-        '<div class="pname">' + esc(p.name) + '<div class="psub">' + esc(t.short) + ' · ' + s.goals + ' هدف · ' + s.assists + ' صناعة</div></div>' +
-        '<span class="pos-tag' + (p.pos ? '' : ' unset') + '">' + posLabel(p) + '</span>' +
+        '<div class="pname">' + esc(p.name) + '<div class="psub">' + esc(t.short) + ' · ' + s.goals + ' هدف · ' + s.assists + ' أسيست</div></div>' +
         '<span class="ppts">' + s.pts + '<small>ن</small></span>' +
         '</div>';
     }).join('');
@@ -422,13 +410,12 @@ function viewMatch(mdId, mId) {
     const st = (m.p && m.p[p.id]) || {};
     const pts = matchPoints(m, p);
     const played = !!st.played;
-    const acted = played || st.g || st.a || st.motm;
-    return '<div class="pcard' + (played ? '' : ' off') + (acted ? ' acted' : '') + '">' +
+    const cs = keptCleanSheet(m, activeTeam);
+    return '<div class="pcard' + (played ? '' : ' off') + (played ? ' acted' : '') + '">' +
       '<div class="pc-top">' +
       '<span class="pc-name">' + esc(p.name) + '</span>' +
       '<span class="pc-val">' + (p.value || 0) + 'M</span>' +
-      '<span class="pos-tag' + (p.pos ? '' : ' unset') + '">' + posLabel(p) + '</span>' +
-      (m.done && st.played && keptCleanSheet(m, p.team) ? '<span class="pos-tag cs">شباك نظيف</span>' : '') +
+      (played && cs ? '<span class="pos-tag cs">شباك نظيف</span>' : '') +
       '<span class="pc-pts">' + pts + '</span>' +
       '</div>' +
       '<div class="pc-ctl">' +
@@ -436,19 +423,13 @@ function viewMatch(mdId, mId) {
       '<button data-act="step" data-f="g" data-d="-1" data-pid="' + p.id + '">−</button>' +
       '<span class="num' + (st.g ? ' nz' : '') + '">' + (Number(st.g) || 0) + '</span>' +
       '<button data-act="step" data-f="g" data-d="1" data-pid="' + p.id + '">+</button></div>' +
-      '<div class="step"><span class="lbl">صناعة</span>' +
+      '<div class="step"><span class="lbl">أسيست</span>' +
       '<button data-act="step" data-f="a" data-d="-1" data-pid="' + p.id + '">−</button>' +
       '<span class="num' + (st.a ? ' nz' : '') + '">' + (Number(st.a) || 0) + '</span>' +
       '<button data-act="step" data-f="a" data-d="1" data-pid="' + p.id + '">+</button></div>' +
-      '<button class="tog star' + (st.motm ? ' on' : '') + '" data-act="tog" data-f="motm" data-pid="' + p.id + '" aria-label="أفضل لاعب">★</button>' +
       '<button class="tog' + (st.y ? ' on' : '') + '" data-act="tog" data-f="y" data-pid="' + p.id + '" aria-label="إنذار"><span class="cbox y"></span></button>' +
       '<button class="tog' + (st.r ? ' on' : '') + '" data-act="tog" data-f="r" data-pid="' + p.id + '" aria-label="طرد"><span class="cbox r"></span></button>' +
-      '</div>' +
-      '<div class="pc-ctl" style="margin-top:6px">' +
       '<button class="tog wide' + (played ? ' on' : '') + '" data-act="tog" data-f="played" data-pid="' + p.id + '">حضر</button>' +
-      '<button class="tog wide' + (st.m60 ? ' on' : '') + '" data-act="tog" data-f="m60" data-pid="' + p.id + '">+٦٠ دقيقة</button>' +
-      '<span style="flex:1"></span>' +
-      '<span class="note" style="margin:0">' + (played ? 'المشاركة ' + (st.m60 ? S.settings.appLong : S.settings.appShort) + ' نقطة' : 'مش محسوب') + '</span>' +
       '</div>' +
       '</div>';
   }).join('');
@@ -478,7 +459,7 @@ function viewMatch(mdId, mId) {
       : '<button class="btn primary big" data-act="finish">خلص الماتش</button>') +
     '<button class="btn danger" style="margin-top:8px" data-act="delMatch">حذف الماتش</button>' +
     '<div style="height:10px"></div>' +
-    '<div class="note">شباك نظيف بيتحسب لوحده لو الخصم مجابش ولا هدف. النقط بتظهر جنب اسم اللاعب وبتتحدث مع كل ضغطة.</div>';
+    '<div class="note">النقط: هدف ' + (S.settings.goal) + ' · أسيست ' + (S.settings.assist) + ' · كلين شيت ' + (S.settings.cs) + ' · مشاركة ' + (S.settings.app) + ' · إنذار ' + (S.settings.yellow) + ' · طرد ' + (S.settings.red) + '. كلين شيت بيتحسب لوحده لو الخصم مجابش ولا هدف.</div>';
 }
 
 
@@ -489,32 +470,47 @@ function squadCost() {
   return squadIds().reduce((t, id) => { const p = playerById(id); return t + (p ? Number(p.value) || 0 : 0); }, 0);
 }
 
+function fantasyLocked() {
+  const now = new Date();
+  if (now.getDay() !== 2) return false;
+  const mins = now.getHours() * 60 + now.getMinutes();
+  return mins >= 18 * 60 && mins <= 22 * 60 + 1;
+}
+
 function viewFantasy() {
   const size = Number(S.settings.squadSize) || 7;
+  const startersN = Number(S.settings.starters) || 5;
   const budget = Number(S.settings.budget) || 40;
   const ids = squadIds();
   const cost = squadCost();
   const left = budget - cost;
   const full = ids.length >= size;
+  const locked = fantasyLocked();
   const pct = budget > 0 ? Math.min(100, Math.round((cost / budget) * 100)) : 0;
+  const benchN = Math.max(0, size - startersN);
 
-  let slots = '';
-  for (let i = 0; i < size; i++) {
-    const p = ids[i] ? playerById(ids[i]) : null;
-    slots += p
-      ? '<div class="slot"><span class="slot-n">' + (i + 1) + '</span><span class="slot-name">' + esc(p.name) + '</span>' +
-        '<span class="slot-meta">' + esc(teamById(p.team).short) + ' · ' + (p.value || 0) + 'M</span>' +
-        '<button class="slot-x" data-act="squadRemove" data-pid="' + p.id + '" aria-label="شيل">×</button></div>'
-      : '<div class="slot empty"><span class="slot-n">' + (i + 1) + '</span><span class="slot-name">فاضي</span></div>';
-  }
+  const slotHtml = (p, i, isStarter) => {
+    if (!p) return '<div class="slot empty"><span class="slot-n">' + (i + 1) + '</span><span class="slot-name">فاضي</span></div>';
+    const hasSwap = isStarter ? ids.length > startersN : ids.length >= startersN + 1;
+    return '<div class="slot"><span class="slot-n">' + (i + 1) + '</span>' +
+      '<span class="slot-name">' + esc(p.name) + '</span>' +
+      '<span class="slot-meta">' + esc(teamById(p.team).short) + ' · ' + (p.value || 0) + 'M</span>' +
+      '<button class="slot-x alt" data-act="squadMove" data-pid="' + p.id + '"' + (locked ? ' disabled' : '') + ' aria-label="بدّل">' + (isStarter ? '↓' : '↑') + '</button>' +
+      '<button class="slot-x" data-act="squadRemove" data-pid="' + p.id + '"' + (locked ? ' disabled' : '') + ' aria-label="شيل">×</button></div>';
+  };
+
+  let startersHtml = '';
+  for (let i = 0; i < startersN; i++) startersHtml += slotHtml(ids[i] ? playerById(ids[i]) : null, i, true);
+  let benchHtml = '';
+  for (let i = 0; i < benchN; i++) benchHtml += slotHtml(ids[startersN + i] ? playerById(ids[startersN + i]) : null, startersN + i, false);
 
   const teamsHtml = TEAMS.map((t) => {
     const roster = S.players.filter((p) => p.team === t.id);
     const rows = roster.map((p) => {
       const inSquad = ids.indexOf(p.id) >= 0;
       const blocked = !inSquad && (full || (Number(p.value) || 0) > left);
-      return '<button class="frow' + (inSquad ? ' on' : '') + (blocked ? ' dis' : '') + '"' +
-        (blocked ? ' disabled' : '') + ' data-act="squadToggle" data-pid="' + p.id + '">' +
+      return '<button class="frow' + (inSquad ? ' on' : '') + (blocked || locked ? ' dis' : '') + '"' +
+        (blocked || locked ? ' disabled' : '') + ' data-act="squadToggle" data-pid="' + p.id + '">' +
         '<span class="fname">' + esc(p.name) + '</span>' +
         '<span class="fval">' + (p.value || 0) + 'M</span>' +
         '<span class="fmark">' + (inSquad ? '✓' : '+') + '</span></button>';
@@ -523,19 +519,24 @@ function viewFantasy() {
       '<span class="hint">' + roster.reduce((a, p) => a + (Number(p.value) || 0), 0) + ' مليون</span></div>' + rows + '</div>';
   }).join('');
 
-  return '<header class="page-h"><h1>فانتازي التلات</h1><p>اختار ' + size + ' لاعبين في حدود ' + budget + ' مليون</p></header>' +
+  return '<header class="page-h"><h1>فانتازي التلات</h1><p>' + startersN + ' أساسي و' + benchN + ' احتياطي في حدود ' + budget + ' مليون</p></header>' +
+    (locked
+      ? '<div class="card"><div class="card-h">التشكيل مقفول</div><div class="note">التشكيل بيتقفل التلات ٦:٠٠ م ويفتح تاني بعد آخر ماتش في الليل.</div></div>'
+      : '') +
     '<div class="card">' +
     '<div class="budget"><span>صرفت</span><b>' + cost + ' من ' + budget + ' مليون</b></div>' +
     '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
     '<div class="note" style="margin-top:8px">فاضل <b>' + left + '</b> مليون · مختار ' + ids.length + ' من ' + size + '</div>' +
-    '<input class="owner" type="text" placeholder="اسمك في التشكيلة" value="' + esc(S.fantasy.owner || '') + '" data-act="squadOwner">' +
-    '<div class="slots">' + slots + '</div>' +
+    '<input class="owner" type="text" placeholder="اسمك في التشكيلة" value="' + esc(S.fantasy.owner || '') + '" data-act="squadOwner"' + (locked ? ' disabled' : '') + '>' +
+    '<div class="slot-h">الأساسي (' + startersN + ')</div>' +
+    '<div class="slots">' + startersHtml + '</div>' +
+    (benchN ? '<div class="slot-h">الاحتياطي (' + benchN + ')</div><div class="slots">' + benchHtml + '</div>' : '') +
     '<div class="row2">' +
     '<button class="btn" data-act="squadCopy">انسخ التشكيلة</button>' +
-    '<button class="btn ghost" data-act="squadClear">امسح التشكيلة</button>' +
+    '<button class="btn ghost" data-act="squadClear"' + (locked ? ' disabled' : '') + '>امسح التشكيلة</button>' +
     '</div>' +
     '</div>' +
-    '<div class="note" style="padding:0 4px 10px">التشكيلة بتتحفظ على فونك. عشان طه يشوفها، اضغط «انسخ التشكيلة» وابعتها في الجروب.</div>' +
+    '<div class="note" style="padding:0 4px 10px">التشكيلة بتتحفظ على فونك. عشان طه يشوفها، اضغط «انسخ التشكيلة» وابعتها في الجروب. النقط: هدف ' + S.settings.goal + ' · أسيست ' + S.settings.assist + ' · كلين شيت ' + S.settings.cs + ' · مشاركة ' + S.settings.app + '.</div>' +
     teamsHtml;
 }
 
@@ -545,14 +546,13 @@ function viewPlayers() {
   const stats = playerStats(S.matchdays);
   const blocks = TEAMS.map((t) => {
     const roster = S.players.filter((p) => p.team === t.id);
-    const total = roster.reduce((s, p) => s + (Number(p.value) || 0), 0);
+    const total = roster.reduce((a, p) => a + (Number(p.value) || 0), 0);
     const rows = roster.map((p) => {
-      const s = stats[p.id];
+      const st = stats[p.id];
       return '<button class="prow" data-act="openPlayer" data-pid="' + p.id + '" style="width:100%;text-align:right">' +
         '<span class="dot" style="background:' + t.color + ';height:20px"></span>' +
-        '<div class="pname">' + esc(p.name) + '<div class="psub"><span class="mono">' + (p.value || 0) + 'M</span> · ' + s.goals + ' هدف · ' + s.assists + ' صناعة</div></div>' +
-        '<span class="pos-tag' + (p.pos ? '' : ' unset') + '">' + posLabel(p) + '</span>' +
-        '<span class="ppts">' + s.pts + '</span>' +
+        '<div class="pname">' + esc(p.name) + '<div class="psub"><span class="mono">' + (p.value || 0) + 'M</span> · ' + st.goals + ' هدف · ' + st.assists + ' أسيست</div></div>' +
+        '<span class="ppts">' + st.pts + '</span>' +
         '</button>';
     }).join('');
     return '<div class="card">' +
@@ -562,8 +562,8 @@ function viewPlayers() {
       '</div>';
   }).join('');
 
-  return '<header class="page-h"><h1>اللاعبين</h1><p>اضغط على أي لاعب تعدّل اسمه أو مركزه أو قيمته</p></header>' +
-    '<div class="card"><div class="note">المراكز مش معروفة من صورة التقسيم — حدّدها مرة واحدة عشان النقط تتحسب صح: الهدف ٦ للحارس والمدافع، ٥ للوسط، ٤ للمهاجم. اللي من غير مركز بيتحسب وسط.</div></div>' +
+  return '<header class="page-h"><h1>اللاعبين</h1><p>اضغط على أي لاعب تعدّل اسمه أو سعره</p></header>' +
+    '<div class="card"><div class="note">الأسعار دي هي اللي بتتحسب في ميزانية الفانتازي. لو غيّرت سعر لاعب، التشكيلات اللي عليها هتتأثر على طول.</div></div>' +
     blocks;
 }
 
@@ -586,20 +586,12 @@ function viewSettings() {
   return '<header class="page-h"><h1>الإعدادات</h1><p>قيم النقط والموسم والبيانات</p></header>' +
 
     '<section class="card">' +
-    '<div class="card-h">نظام النقط<span class="hint">عدّل أي رقم والسعر بيتحدث فورًا</span></div>' +
+    '<div class="card-h">نظام النقط<span class="hint">عدّل أي رقم والنقط بتتحسب فورًا</span></div>' +
     '<div class="grid2">' +
-    numField('goalGK', 'هدف الحارس') +
-    numField('goalDEF', 'هدف المدافع') +
-    numField('goalMID', 'هدف الوسط') +
-    numField('goalFWD', 'هدف المهاجم') +
-    numField('assist', 'صناعة') +
-    numField('motm', 'أفضل لاعب') +
-    numField('csGK', 'شباك نظيف: حارس') +
-    numField('csDEF', 'شباك نظيف: مدافع') +
-    numField('csMID', 'شباك نظيف: وسط') +
-    numField('csFWD', 'شباك نظيف: مهاجم') +
-    numField('appShort', 'مشاركة') +
-    numField('appLong', 'مشاركة +٦٠ دقيقة') +
+    numField('goal', 'هدف') +
+    numField('assist', 'أسيست') +
+    numField('cs', 'كلين شيت') +
+    numField('app', 'مشاركة') +
     numField('yellow', 'إنذار') +
     numField('red', 'طرد') +
     numField('squadSize', 'عدد لاعيبة التشكيلة') +
@@ -661,18 +653,14 @@ function closeSheet() {
 function playerSheet(pid) {
   const p = pid ? playerById(pid) : null;
   const isNew = !p;
-  const cur = p || { name: '', team: UI.lastTeam || TEAMS[0].id, pos: '', value: 5 };
-  UI.sheetPos = cur.pos || '';
+  const cur = p || { name: '', team: UI.lastTeam || TEAMS[0].id, value: 5 };
   openSheet(
     '<div class="sheet-h">' + (isNew ? 'لاعب جديد' : 'تعديل اللاعب') + '</div>' +
     '<label class="fld">الاسم<input type="text" id="f-name" value="' + esc(cur.name) + '" placeholder="اسم اللاعب"></label>' +
     '<label class="fld">الفريق<select id="f-team">' +
     TEAMS.map((t) => '<option value="' + t.id + '"' + (t.id === cur.team ? ' selected' : '') + '>' + esc(t.name) + '</option>').join('') +
     '</select></label>' +
-    '<div class="fld">المركز<div class="seg pos" id="f-pos">' +
-    ['', 'GK', 'DEF', 'MID', 'FWD'].map((k) => '<button data-act="posPick" data-pos="' + k + '" class="' + ((cur.pos || '') === k ? 'on' : '') + '">' + (k ? POSITIONS[k] : 'مش محدد') + '</button>').join('') +
-    '</div></div>' +
-    '<label class="fld">القيمة السوقية (مليون يورو)<input type="number" inputmode="numeric" id="f-val" value="' + (cur.value || 0) + '" step="1" min="0"></label>' +
+    '<label class="fld">السعر في الفانتازي (مليون)<input type="number" inputmode="numeric" id="f-val" value="' + (cur.value || 0) + '" step="1" min="0"></label>' +
     '<div class="sheet-actions">' +
     '<button class="btn primary" data-act="savePlayer" data-pid="' + (p ? p.id : '') + '">حفظ</button>' +
     (p ? '<button class="btn danger ghost" data-act="delPlayer" data-pid="' + p.id + '">حذف اللاعب</button>' : '') +
@@ -799,18 +787,8 @@ function bindClicks() {
         const pid = btn.dataset.pid;
         const f = btn.dataset.f;
         const st = slot(m, pid);
-        if (f === 'm60') { st.m60 = !st.m60; if (st.m60) st.played = true; }
-        else if (f === 'played') { st.played = !st.played; if (!st.played) st.m60 = false; }
-        else if (f === 'motm') {
-          if (!st.motm) {
-            /* أفضل لاعب واحد لكل ماتش */
-            for (const p of S.players) {
-              if (m.p && m.p[p.id] && m.p[p.id].motm) m.p[p.id].motm = false;
-            }
-          }
-          st.motm = !st.motm;
-          if (st.motm) st.played = true;
-        } else if (f === 'y') { st.y = st.y ? 0 : 1; }
+        if (f === 'played') { st.played = !st.played; }
+        else if (f === 'y') { st.y = st.y ? 0 : 1; }
         else { st[f] = !st[f]; }
         save(); render(); return;
       }
@@ -853,12 +831,11 @@ function bindClicks() {
       if (!name) { toast('اكتب اسم اللاعب'); return; }
       const team = $('#f-team').value;
       const value = Number($('#f-val').value) || 0;
-      const pos = UI.sheetPos || '';
       if (pid) {
         const p = playerById(pid);
-        if (p) { p.name = name; p.team = team; p.value = value; p.pos = pos; }
+        if (p) { p.name = name; p.team = team; p.value = value; }
       } else {
-        S.players.push({ id: uid('p'), name: name, team: team, value: value, pos: pos });
+        S.players.push({ id: uid('p'), name: name, team: team, value: value, pos: '' });
       }
       save(); closeSheet(); render(); toast('اتحفظ');
       return;
@@ -874,6 +851,7 @@ function bindClicks() {
 
     /* ---- fantasy ---- */
     if (act === 'squadToggle') {
+      if (fantasyLocked()) { toast('التشكيل مقفول لحد ما الماتشات تخلص'); return; }
       const pid = btn.dataset.pid;
       const size = Number(S.settings.squadSize) || 7;
       const budget = Number(S.settings.budget) || 40;
@@ -890,7 +868,25 @@ function bindClicks() {
       S.fantasy.squad = ids;
       save(); render(); return;
     }
+    if (act === 'squadMove') {
+      if (fantasyLocked()) { toast('التشكيل مقفول'); return; }
+      const ids = squadIds().slice();
+      const at = ids.indexOf(btn.dataset.pid);
+      const startersN = Number(S.settings.starters) || 5;
+      if (at < 0) return;
+      if (at < startersN) {
+        if (ids.length <= startersN) { toast('مفيش احتياطي تبدل معاه'); return; }
+        const target = startersN;
+        const tmp = ids[at]; ids[at] = ids[target]; ids[target] = tmp;
+      } else {
+        const target = startersN - 1;
+        if (target < 0) return;
+        const tmp = ids[at]; ids[at] = ids[target]; ids[target] = tmp;
+      }
+      S.fantasy.squad = ids; save(); render(); return;
+    }
     if (act === 'squadRemove') {
+      if (fantasyLocked()) { toast('التشكيل مقفول'); return; }
       S.fantasy.squad = squadIds().filter((id) => id !== btn.dataset.pid);
       save(); render(); return;
     }
@@ -1026,11 +1022,11 @@ function download(name, text, type) {
 
 function exportPlayersCsv() {
   const stats = playerStats(S.matchdays);
-  const rows = [['اللاعب', 'الفريق', 'المركز', 'القيمة السوقية (مليون يورو)', 'ماتشات', 'أهداف', 'صناعة', 'شباك نظيف', 'أفضل لاعب', 'إنذار', 'طرد', 'نقط الموسم']];
+  const rows = [['اللاعب', 'الفريق', 'السعر', 'ماتشات', 'أهداف', 'أسيست', 'شباك نظيف', 'إنذار', 'طرد', 'النقط']];
   TEAMS.forEach((t) => {
     S.players.filter((p) => p.team === t.id).forEach((p) => {
       const s = stats[p.id];
-      rows.push([p.name, t.name, p.pos ? POSITIONS[p.pos] : 'غير محدد', p.value || 0, s.matches, s.goals, s.assists, s.cs, s.motm, s.yellow, s.red, s.pts]);
+      rows.push([p.name, t.name, p.value || 0, s.matches, s.goals, s.assists, s.cs, s.yellow, s.red, s.pts]);
     });
   });
   download('eltalat-players-' + isoToday() + '.csv', csvText(rows));
@@ -1038,7 +1034,7 @@ function exportPlayersCsv() {
 }
 
 function exportMatchesCsv() {
-  const rows = [['التاريخ', 'الفريق', 'اللاعب', 'حضر', '+٦٠ دقيقة', 'أهداف', 'صناعة', 'شباك نظيف', 'أفضل لاعب', 'إنذار', 'طرد', 'نقط الماتش']];
+  const rows = [['التاريخ', 'الفريق', 'اللاعب', 'حضر', 'أهداف', 'أسيست', 'شباك نظيف', 'إنذار', 'طرد', 'نقط الماتش']];
   S.matchdays.slice().sort((a, b) => String(a.date).localeCompare(String(b.date))).forEach((md) => {
     (md.matches || []).forEach((m) => {
       if (!m.done) return;
@@ -1046,14 +1042,12 @@ function exportMatchesCsv() {
         const t = teamById(tid);
         S.players.filter((p) => p.team === tid).forEach((p) => {
           const st = (m.p && m.p[p.id]) || {};
-          if (!st.played && !st.g && !st.a && !st.motm) return;
+          if (!st.played && !st.g && !st.a) return;
           rows.push([
             md.date, t.name, p.name,
             st.played ? 'نعم' : 'لا',
-            st.m60 ? 'نعم' : 'لا',
             Number(st.g) || 0, Number(st.a) || 0,
             (st.played && keptCleanSheet(m, tid)) ? 'نعم' : 'لا',
-            st.motm ? 'نعم' : 'لا',
             Number(st.y) || 0, st.r ? 1 : 0,
             matchPoints(m, p)
           ]);

@@ -1,4 +1,4 @@
-const CACHE = 'eltalat-v2';
+const CACHE = 'eltalat-v3';
 const ASSETS = [
   './',
   './index.html',
