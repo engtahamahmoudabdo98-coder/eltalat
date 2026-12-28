@@ -567,3 +567,6 @@ a { color: inherit; text-decoration: none; }
 .sync { font-size: 10.5px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: #0B1420; border: 1px solid var(--line); color: var(--dim); }
 .sync.ok { color: #9CF3C6; border-color: rgba(55,224,139,.4); background: rgba(55,224,139,.12); }
 .sync.wait { color: #F5C518; border-color: rgba(245,197,24,.35); }
+.who { margin-top: 10px; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.who b { color: var(--text); }
+.linkout { color: var(--accent); font-size: 12px; font-weight: 800; text-decoration: underline; }

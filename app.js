@@ -720,7 +720,13 @@ function viewMatch(mdId, mId) {
 
 /* ---------- 3.b الفانتازي ---------- */
 
-function squadIds() { return (S.fantasy && Array.isArray(S.fantasy.squad)) ? S.fantasy.squad : []; }
+function managers() { if (!S.managers) S.managers = []; return S.managers; }
+function sessionId() { try { return localStorage.getItem('eltalat.session') || ''; } catch (e) { return ''; } }
+function setSession(id) { try { localStorage.setItem('eltalat.session', id || ''); } catch (e) {} }
+function me() { const id = sessionId(); return id ? (managers().find((m) => m.id === id) || null) : null; }
+
+function squadIds() { const m = me(); return (m && Array.isArray(m.squad)) ? m.squad : []; }
+function setSquad(ids) { const m = me(); if (m) { m.squad = ids; save(); } }
 function squadCost() {
   return squadIds().reduce((t, id) => { const p = playerById(id); return t + (p ? Number(p.value) || 0 : 0); }, 0);
 }
@@ -733,6 +739,17 @@ function fantasyLocked() {
 }
 
 function viewFantasy() {
+  const who = me();
+  if (!who) {
+    return '<header class="page-h"><h1>فانتازي التلات</h1><p>ادخل بكودك عشان تبني تشكيلتك</p></header>' +
+      '<div class="card">' +
+      '<div class="card-h">كود اللاعب</div>' +
+      '<div class="note">الكود بيجيب من طه. لو مش معاك، كلّمه في الجروب.</div>' +
+      '<input class="owner mono" id="code" type="text" placeholder="XXX-XXX" autocapitalize="characters">' +
+      '<button class="btn primary" style="margin-top:10px" data-act="enterCode">ادخل</button>' +
+      '</div>' +
+      '<div class="note" style="padding:0 4px">' + (S.admin && S.admin.unlocked ? 'انت في وضع المدير — الأكواد كلها في لوحة الإدارة.' : '') + '</div>';
+  }
   const size = Number(S.settings.squadSize) || 7;
   const startersN = Number(S.settings.starters) || 5;
   const budget = Number(S.settings.budget) || 40;
@@ -782,7 +799,7 @@ function viewFantasy() {
     '<div class="budget"><span>صرفت</span><b>' + cost + ' من ' + budget + ' مليون</b></div>' +
     '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
     '<div class="note" style="margin-top:8px">فاضل <b>' + left + '</b> مليون · مختار ' + ids.length + ' من ' + size + '</div>' +
-    '<input class="owner" type="text" placeholder="اسمك في التشكيلة" value="' + esc(S.fantasy.owner || '') + '" data-act="squadOwner"' + (locked ? ' disabled' : '') + '>' +
+    '<div class="who">بتلعب باسم <b>' + esc(who.name) + '</b> <button class="linkout" data-act="logout">تغيير</button></div>' +
     '<div class="slot-h">الأساسي (' + startersN + ')</div>' +
     '<div class="slots">' + startersHtml + '</div>' +
     (benchN ? '<div class="slot-h">الاحتياطي (' + benchN + ')</div><div class="slots">' + benchHtml + '</div>' : '') +
@@ -860,11 +877,12 @@ function viewAdmin() {
       '<div class="note" style="padding:0 4px">لو نسيت الرقم، مفيش استرجاع — البيانات على الجهاز ومحدش يقدر يفتحها غيرك.</div>';
   }
 
-  const managers = (a.managers || []).map((m) =>
+  const mgrs = managers().map((m) =>
     '<div class="prow">' +
     '<span class="dot" style="background:var(--accent);height:20px"></span>' +
     '<div class="pname">' + esc(m.name) + '<div class="psub mono">' + esc(m.code) + '</div></div>' +
     '<button class="btn sm" style="width:auto;padding:8px 10px" data-act="copyCode" data-code="' + esc(m.code) + '">انسخ</button>' +
+    '<span class="ppts" style="font-size:12px">' + (m.squad || []).length + '/' + (Number(S.settings.squadSize) || 7) + '</span>' +
     '<button class="icon-btn" style="width:32px;height:32px" data-act="delManager" data-id="' + m.id + '" aria-label="امسح">×</button>' +
     '</div>').join('');
 
@@ -881,7 +899,7 @@ function viewAdmin() {
     '<div class="note">كل واحد بيدخل بكوده ويبني تشكيلته. الكود بيشتغل مرة واحدة على فون واحد.</div>' +
     '<input class="owner" id="mname" type="text" placeholder="اسم اللاعب">' +
     '<button class="btn primary" style="margin-top:10px" data-act="addManager">ولّد كود</button>' +
-    (managers ? '<div style="margin-top:12px">' + managers + '</div>' : '') +
+    (mgrs ? '<div style="margin-top:12px">' + mgrs + '</div>' : '') +
     '</div>' +
 
     '<div class="card"><div class="card-h">إعدادات اللعبة</div>' +
@@ -1219,8 +1237,7 @@ function bindClicks() {
         if (p && cost + (Number(p.value) || 0) > budget) { toast('الميزانية مش كفاية'); return; }
         ids.push(pid);
       }
-      S.fantasy.squad = ids;
-      save(); render(); return;
+      setSquad(ids); render(); return;
     }
     if (act === 'squadMove') {
       if (fantasyLocked()) { toast('التشكيل مقفول'); return; }
@@ -1237,23 +1254,29 @@ function bindClicks() {
         if (target < 0) return;
         const tmp = ids[at]; ids[at] = ids[target]; ids[target] = tmp;
       }
-      S.fantasy.squad = ids; save(); render(); return;
+      setSquad(ids); render(); return;
     }
     if (act === 'squadRemove') {
       if (fantasyLocked()) { toast('التشكيل مقفول'); return; }
-      S.fantasy.squad = squadIds().filter((id) => id !== btn.dataset.pid);
-      save(); render(); return;
+      setSquad(squadIds().filter((id) => id !== btn.dataset.pid)); render(); return;
     }
     if (act === 'squadClear') {
-      S.fantasy.squad = [];
-      save(); render(); toast('التشكيلة اتمسحت'); return;
+      setSquad([]); render(); toast('التشكيلة اتمسحت'); return;
     }
+    if (act === 'enterCode') {
+      const v = ($('#code').value || '').trim().toUpperCase();
+      const m = managers().find((x) => String(x.code).toUpperCase() === v);
+      if (!m) { toast('الكود غلط'); return; }
+      setSession(m.id); render(); toast('أهلاً ' + m.name);
+      return;
+    }
+    if (act === 'logout') { setSession(''); render(); return; }
     if (act === 'squadCopy') {
       const ids = squadIds();
       if (!ids.length) { toast('مفيش لاعبين مختارين'); return; }
       const lines = ids.map((id) => playerById(id)).filter(Boolean)
         .map((p) => p.name + ' (' + (p.value || 0) + 'M)');
-      const text = 'تشكيلة ' + (S.fantasy.owner || '') + '\n' + lines.join('\n') + '\nالإجمالي: ' + squadCost() + ' مليون';
+      const text = 'تشكيلة ' + ((me() && me().name) || '') + '\n' + lines.join('\n') + '\nالإجمالي: ' + squadCost() + ' مليون';
       const ta = document.createElement('textarea');
       ta.value = text;
       ta.style.position = 'fixed';
@@ -1291,14 +1314,13 @@ function bindClicks() {
     if (act === 'addManager') {
       const n = ($('#mname').value || '').trim();
       if (!n) { toast('اكتب اسم اللاعب'); return; }
-      if (!S.admin.managers) S.admin.managers = [];
-      S.admin.managers.push({ id: uid('mgr'), name: n, code: makeCode(), created: isoToday() });
+      managers().push({ id: uid('mgr'), name: n, code: makeCode(), squad: [], created: isoToday() });
       save(); render(); toast('الكود اتولد');
       return;
     }
     if (act === 'delManager') {
       if (!confirm('تمسح الكود ده؟')) return;
-      S.admin.managers = (S.admin.managers || []).filter((m) => m.id !== btn.dataset.id);
+      S.managers = managers().filter((m) => m.id !== btn.dataset.id);
       save(); render(); return;
     }
     if (act === 'copyCode') { toast(copyText(btn.dataset.code) ? 'الكود اتنسخ' : 'مش قادر أنسخ'); return; }
